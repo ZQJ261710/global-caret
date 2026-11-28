@@ -38,11 +38,14 @@ private final class CaretView: NSView {
         body.addClip()
         let thirdHeight = caret.height / 3
         first.setFill()
-        NSRectFill(CGRect(x: caret.minX, y: caret.minY + 2 * thirdHeight, width: caret.width, height: thirdHeight))
+        NSBezierPath(rect: CGRect(x: caret.minX, y: caret.minY + 2 * thirdHeight,
+                                  width: caret.width, height: thirdHeight)).fill()
         second.setFill()
-        NSRectFill(CGRect(x: caret.minX, y: caret.minY + thirdHeight, width: caret.width, height: thirdHeight))
+        NSBezierPath(rect: CGRect(x: caret.minX, y: caret.minY + thirdHeight,
+                                  width: caret.width, height: thirdHeight)).fill()
         third.setFill()
-        NSRectFill(CGRect(x: caret.minX, y: caret.minY, width: caret.width, height: thirdHeight))
+        NSBezierPath(rect: CGRect(x: caret.minX, y: caret.minY,
+                                  width: caret.width, height: thirdHeight)).fill()
         NSGraphicsContext.restoreGraphicsState()
     }
 
