@@ -4,3 +4,5 @@
 artifacts/
 .codex/
 .tools/
+macOS/.build/
+macOS/dist/

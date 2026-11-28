@@ -1,22 +1,30 @@
 # Global Caret
 
-适用于 Windows 的全局文本输入光标叠加程序。视觉效果参考 [Woodfish Theme](https://github.com/woodfishhhh/Woodfish-Theme)：彩虹色光标、柔和光晕，以及移动时的短拖尾。本项目独立运行，没有复制 Woodfish Theme 的代码。
+适用于 Windows 和 macOS 的文本输入光标叠加程序。视觉效果参考 [Woodfish Theme](https://github.com/woodfishhhh/Woodfish-Theme)：彩虹色光标、柔和光晕，以及移动时的短拖尾。本项目独立运行，没有复制 Woodfish Theme 的代码。
 
-## 下载和运行
+## Windows 下载和运行
 
 1. 从 [Releases](https://github.com/ZQJ261710/global-caret/releases) 下载 `GlobalCaret-v0.2.0-win-x64.zip` 并解压。
 2. 双击 `GlobalCaret.exe`。发布包自带 .NET 10 运行时，无需另装 .NET Desktop Runtime。
 
 右键系统托盘图标可暂停或退出；双击图标可切换暂停状态。程序不会自动开机启动，也不会读取、保存或上传输入内容。
 
-## 实现与适用范围
+## macOS 预览版
+
+macOS 13 或更新版本可从仓库的 [Actions](https://github.com/ZQJ261710/global-caret/actions/workflows/macos.yml) 下载 `GlobalCaret-macOS-universal` 构建产物。解压后将 `GlobalCaretMac.app` 放入“应用程序”，首次打开时在“系统设置 → 隐私与安全性 → 辅助功能”中允许它访问辅助功能。这个版本未经 Apple 公证；如果系统阻止首次打开，可在 Finder 中右键应用并选择“打开”。
+
+程序在菜单栏显示 `▏`。点击后可暂停、切换彩虹颜色或拖尾、打开辅助功能设置、退出；颜色和拖尾选择会保存。程序不会读取输入内容、联网发送数据或自动开机启动。
+
+macOS 版通过辅助功能接口读取焦点控件的选区范围及边界，遇到密码框、非文本控件或接口失败时隐藏效果。部分浏览器、自绘编辑器和安全输入区域不会提供精确插入点，因此无法保证所有应用都显示。
+
+## Windows 实现与适用范围
 
 - 优先使用 Windows UI Automation 的 `TextPattern2.GetCaretRange()` 获取当前插入点，再尝试 `TextPattern`。传统控件可回退到 Win32 原生光标。
 - 只有成功查询焦点控件并确认它不是密码框时才显示效果；查询失败时隐藏。原生 `Edit` 密码样式也会被排除。
 - 透明窗口只覆盖光标附近区域，随光标移动，并允许鼠标点击穿透。Windows 焦点和光标事件触发更新，低频轮询处理未发事件的编辑器。
 - 使用每显示器 DPI 感知和物理像素坐标定位。某些自绘编辑器、游戏、独占全屏程序、管理员权限窗口和安全桌面可能不公开光标位置。
 
-## 从源码构建
+## 从源码构建 Windows 版
 
 需要 Windows 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)：
 
@@ -33,6 +41,16 @@ dotnet publish .\GlobalCaret\GlobalCaret.csproj -c Release -r win-x64 --self-con
 
 第三方组件 FlaUI 和 Interop.UIAutomationClient 的许可文件随发布包提供。
 
+## 从源码构建 macOS 版
+
+需要 Mac、Xcode 命令行工具及 Swift 5.9 或更新版本：
+
+```bash
+bash macOS/build-app.sh
+```
+
+脚本编译 Apple silicon 与 Intel 通用二进制，在 `macOS/dist/` 生成 `.app` 和 ZIP，并使用本机临时签名。正式分发如需消除 Gatekeeper 警告，还需要 Apple Developer 证书与公证。
+
 ## 验证
 
-v0.2.0 已通过 Release 构建，以及普通 WinForms 输入框和密码框的焦点定位检查。不同缩放比例的多显示器组合、不同浏览器和第三方编辑器仍取决于应用自身的 UI Automation 实现；欢迎提交可复现的问题。
+Windows v0.2.0 已通过 Release 构建，以及普通 WinForms 输入框和密码框的焦点定位检查。macOS 版由 GitHub Actions 在 Mac 上编译和打包；跨应用光标位置及多显示器坐标仍需在真实 Mac 上验证。欢迎提交可复现的问题。
