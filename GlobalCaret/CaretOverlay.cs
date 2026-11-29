@@ -24,8 +24,9 @@ internal sealed class CaretOverlay : Window
     private readonly List<IntPtr> _hooks = new();
     private IntPtr _handle;
     private (int X, int Y, int Width, int Height) _bounds;
-    private CaretPosition? _latest;
-    private long _latestAt;
+    private sealed record Sample(CaretPosition? Position, long Timestamp);
+    private Sample _latest = new(null, 0);
+    private const int ExpiryMilliseconds = 1000;
     private CaretPosition? _target;
     private double _trailX;
     private double _trailY;
@@ -88,7 +89,6 @@ internal sealed class CaretOverlay : Window
         nint style = GetWindowLongPtr(_handle, -20);
         SetWindowLongPtr(_handle, -20, style | 0x20 | 0x80 | 0x08000000);
         // Focus changes and native caret moves wake the locator immediately.
-        _hooks.Add(SetWinEventHook(0x8005, 0x8005, IntPtr.Zero, _winEventProc, 0, 0, 0x0002));
         _hooks.Add(SetWinEventHook(0x8002, 0x800B, IntPtr.Zero, _winEventProc, 0, 0, 0x0002));
     }
 
@@ -106,10 +106,10 @@ internal sealed class CaretOverlay : Window
             CaretPosition? position;
             try { position = locator.Locate(); }
             catch (Exception) { position = null; }
-            var previous = Volatile.Read(ref _latest);
-            Volatile.Write(ref _latest, position);
-            Volatile.Write(ref _latestAt, Environment.TickCount64);
-            if (position != previous)
+            var sample = new Sample(position, Environment.TickCount64);
+            var previous = Interlocked.Exchange(ref _latest, sample);
+            if (position != previous.Position ||
+                (position != null && sample.Timestamp - previous.Timestamp >= ExpiryMilliseconds))
                 Dispatcher.BeginInvoke(UpdateVisual);
             if (WaitHandle.WaitAny(waits, position == null ? 300 : 100) == 0) break;
         }
@@ -124,8 +124,9 @@ internal sealed class CaretOverlay : Window
     private void Tick()
     {
         bool wasVisible = _target != null;
-        var current = _paused || Environment.TickCount64 - Volatile.Read(ref _latestAt) > 1000
-            ? null : Volatile.Read(ref _latest);
+        var sample = Volatile.Read(ref _latest);
+        var current = _paused || Environment.TickCount64 - sample.Timestamp >= ExpiryMilliseconds
+            ? null : sample.Position;
         if (current == null)
         {
             _target = null;

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>Global Caret Windows test</title>
+<style>
+  body { margin: 50px; font: 16px system-ui, sans-serif }
+  input, textarea, [contenteditable] {
+    display: block; width: 420px; margin: 15px; padding: 4px;
+    border: 1px solid black; font: 24px/32px Consolas, monospace;
+  }
+</style>
+<input id="a" aria-label="单行输入" value="abcdefghijklmnopqrst">
+<textarea id="b" aria-label="多行输入">abcdefghijklmnopqrst
+1234567890</textarea>
+<div id="c" contenteditable="true" aria-label="富文本编辑">abcdefghijklmnopqrst</div>
+<input id="p" type="password" aria-label="密码">
+<button id="n">非文本控件</button>
+<h1>Windows 浏览器插入点回归检查</h1>
+<p>在第一行按 Home、右方向键和 End，再插入文字。彩色竖线应始终跟随实际输入位置。</p>
+<p>在第二个框切换行，在第三个框点击文字中间。检查光标能否跟上，再清空输入框检查行首。</p>
+<p>依次点击密码框、按钮和第一个输入框。叠加效果应先隐藏，再随输入焦点恢复。</p>
+</html>
