@@ -8,8 +8,15 @@ struct CaretPosition: Equatable {
 }
 
 /// Reads geometry only. It never reads the text or selected text value.
+struct CaretSample {
+    let position: CaretPosition
+    let field: AXUIElement
+    let offset: Int
+    let count: Int?
+}
+
 final class CaretLocator {
-    func locate(expectedPID: pid_t) -> CaretPosition? {
+    func locate(expectedPID: pid_t) -> CaretSample? {
         guard AXIsProcessTrusted() else { return nil }
 
         let system = AXUIElementCreateSystemWide()
@@ -53,7 +60,11 @@ final class CaretLocator {
               rect.width >= 0, rect.width < 100 else { return nil }
 
         // Convert to AppKit coordinates on the main thread in AppController.
-        return CaretPosition(x: rect.minX, y: rect.minY, height: rect.height)
+        var length: CFTypeRef?
+        let status = AXUIElementCopyAttributeValue(focused, kAXNumberOfCharactersAttribute as CFString, &length)
+        let count = status == .success ? (length as? NSNumber)?.intValue : nil
+        return CaretSample(position: CaretPosition(x: rect.minX, y: rect.minY, height: rect.height),
+                           field: focused, offset: selectedRange.location, count: count)
     }
 
     private func isSafeTextControl(_ element: AXUIElement) -> Bool {

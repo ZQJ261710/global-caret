@@ -11,7 +11,9 @@
 
 ## macOS 预览版
 
-macOS 13 或更新版本可从 [v0.3.0 预览版](https://github.com/ZQJ261710/global-caret/releases/tag/v0.3.0) 下载 `GlobalCaret-v0.3.0-macOS-universal.zip`。解压后将 `GlobalCaretMac.app` 放入“应用程序”，首次打开时在“系统设置 → 隐私与安全性 → 辅助功能”中允许它访问辅助功能。这个版本未经 Apple 公证；如果系统阻止首次打开，可在 Finder 中右键应用并选择“打开”。
+macOS 13 或更新版本可从 [v0.3.1 预览版](https://github.com/ZQJ261710/global-caret/releases/tag/v0.3.1) 下载 `GlobalCaret-v0.3.1-macOS-universal.zip`。解压后将 `GlobalCaretMac.app` 放入“应用程序”，首次打开时在“系统设置 → 隐私与安全性 → 辅助功能”中允许它访问辅助功能。这个版本未经 Apple 公证；如果系统阻止首次打开，可在 Finder 中右键应用并选择“打开”。
+
+移动光标时会出现逐渐收拢的带状拖尾。支持报告字符数的输入框在插入文字时会弹出一簇渐隐光点。方向键移动仅触发拖尾。
 
 程序在菜单栏显示 `▏`。点击后可暂停、切换彩虹颜色或拖尾、打开辅助功能设置、退出；颜色和拖尾选择会保存。程序不会读取输入内容、联网发送数据或自动开机启动。
 

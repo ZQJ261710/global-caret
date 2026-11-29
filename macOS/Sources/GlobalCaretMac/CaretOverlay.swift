@@ -1,131 +1,165 @@
 import AppKit
+import QuartzCore
 
 struct OverlayStyle {
     var rainbow: Bool
     var trail: Bool
 }
 
-private final class CaretView: NSView {
+// Positions and birth times stay in screen coordinates until the final draw.
+struct CaretScene {
+    struct Stop { let point: CGPoint; let time: Double }
+    struct Burst { let point: CGPoint; let time: Double }
+    var stops: [Stop] = []
+    var bursts: [Burst] = []
     var caret = CGRect.zero
-    var trail = CGPoint.zero
-    var phase: CGFloat = 0
-    var style = OverlayStyle(rainbow: true, trail: true)
+    static let tailDuration = 0.24
+    static let sparkDuration = 0.5
 
-    override var isOpaque: Bool { false }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard caret.height > 0 else { return }
-        let first = color(at: phase)
-        let second = color(at: phase + 0.32)
-        let third = color(at: phase + 0.64)
-
-        if style.trail && hypot(trail.x - caret.midX, trail.y - caret.midY) > 2 {
-            let line = NSBezierPath()
-            line.move(to: trail)
-            line.line(to: CGPoint(x: caret.midX, y: caret.midY))
-            line.lineWidth = 2.5
-            line.lineCapStyle = .round
-            first.withAlphaComponent(0.45).setStroke()
-            line.stroke()
+    mutating func move(_ p: CaretPosition, insertion: Bool, now: Double) {
+        let next = CGRect(x: p.x, y: p.y, width: 5, height: p.height)
+        let head = CGPoint(x: next.midX, y: next.midY)
+        if !caret.isEmpty && caret != next {
+            let previous = CGPoint(x: caret.midX, y: caret.midY)
+            if hypot(previous.x - head.x, previous.y - head.y) > 350 {
+                stops.removeAll()
+                bursts.removeAll()
+            } else {
+                stops.append(Stop(point: previous, time: now))
+            }
         }
-
-        let halo = NSBezierPath(roundedRect: caret.insetBy(dx: -4, dy: -3), xRadius: 5, yRadius: 5)
-        first.withAlphaComponent(0.18).setFill()
-        halo.fill()
-
-        let body = NSBezierPath(roundedRect: caret, xRadius: 1.5, yRadius: 1.5)
-        NSGraphicsContext.saveGraphicsState()
-        body.addClip()
-        let thirdHeight = caret.height / 3
-        first.setFill()
-        NSBezierPath(rect: CGRect(x: caret.minX, y: caret.minY + 2 * thirdHeight,
-                                  width: caret.width, height: thirdHeight)).fill()
-        second.setFill()
-        NSBezierPath(rect: CGRect(x: caret.minX, y: caret.minY + thirdHeight,
-                                  width: caret.width, height: thirdHeight)).fill()
-        third.setFill()
-        NSBezierPath(rect: CGRect(x: caret.minX, y: caret.minY,
-                                  width: caret.width, height: thirdHeight)).fill()
-        NSGraphicsContext.restoreGraphicsState()
+        caret = next
+        if insertion { bursts.append(Burst(point: head, time: now)) }
     }
 
-    private func color(at hue: CGFloat) -> NSColor {
-        if !style.rainbow { return NSColor(calibratedRed: 0.2, green: 0.86, blue: 1, alpha: 1) }
-        let normalized = hue - floor(hue)
-        return NSColor(calibratedHue: normalized, saturation: 0.8, brightness: 1, alpha: 1)
+    mutating func advance(_ now: Double) {
+        stops.removeAll { now - $0.time >= Self.tailDuration }
+        bursts.removeAll { now - $0.time >= Self.sparkDuration }
+    }
+
+    func ribbon(now: Double) -> [CGPoint] {
+        let head = CGPoint(x: caret.midX, y: caret.midY)
+        return stops.enumerated().map { i, stop in
+            let next = i + 1 < stops.count ? stops[i + 1].point : head
+            let u = min(1, max(0, (now - stop.time) / Self.tailDuration))
+            return CGPoint(x: stop.point.x + (next.x - stop.point.x) * u,
+                           y: stop.point.y + (next.y - stop.point.y) * u)
+        } + [head]
+    }
+
+    func frame(style: OverlayStyle) -> CGRect {
+        var box = caret.insetBy(dx: -8, dy: -8)
+        if style.trail {
+            for stop in stops {
+                box = box.union(CGRect(origin: stop.point, size: .zero).insetBy(dx: -8, dy: -caret.height))
+            }
+        }
+        for burst in bursts {
+            box = box.union(CGRect(origin: burst.point, size: .zero).insetBy(dx: -90, dy: -90))
+        }
+        return box.integral
+    }
+
+    func draw(now: Double, style: OverlayStyle) {
+        let hue = (now * 0.28).truncatingRemainder(dividingBy: 1)
+        func tint(_ offset: Double) -> NSColor {
+            NSColor(calibratedHue: style.rainbow ? (hue + offset).truncatingRemainder(dividingBy: 1) : 0.53,
+                    saturation: 0.82, brightness: 1, alpha: 1)
+        }
+        if style.trail && !stops.isEmpty {
+            let points = ribbon(now: now)
+            let band = NSBezierPath()
+            for (i, p) in points.enumerated() {
+                let thickness = caret.height * (0.12 + 0.32 * CGFloat(i) / CGFloat(points.count - 1))
+                let upper = CGPoint(x: p.x, y: p.y + thickness)
+                if i == 0 { band.move(to: upper) } else { band.line(to: upper) }
+            }
+            for (i, p) in points.enumerated().reversed() {
+                let thickness = caret.height * (0.12 + 0.32 * CGFloat(i) / CGFloat(points.count - 1))
+                band.line(to: CGPoint(x: p.x, y: p.y - thickness))
+            }
+            band.close()
+            tint(0.1).withAlphaComponent(0.72).setFill()
+            band.fill()
+        }
+        for burst in bursts {
+            let age = now - burst.time
+            for i in 0..<8 {
+                let angle = .pi * (0.09 + 0.82 * Double(i) / 7)
+                let speed = Double(115 + i % 3 * 25)
+                let x = burst.point.x + cos(angle) * speed * age
+                let y = burst.point.y + sin(angle) * speed * age - 150 * age * age
+                let fade = max(0, 1 - age / Self.sparkDuration)
+                tint(Double(i) / 8).withAlphaComponent(fade).setFill()
+                NSBezierPath(ovalIn: CGRect(x: x - 2, y: y - 2, width: 4, height: 4)).fill()
+            }
+        }
+        tint(0).withAlphaComponent(0.18).setFill()
+        NSBezierPath(roundedRect: caret.insetBy(dx: -3, dy: -2), xRadius: 4, yRadius: 4).fill()
+        let body = NSBezierPath(roundedRect: caret, xRadius: 1.5, yRadius: 1.5)
+        NSGradient(colors: [tint(0), tint(0.23), tint(0.5)])?.draw(in: body, angle: 90)
+    }
+}
+
+private final class CaretView: NSView {
+    var scene = CaretScene()
+    var origin = CGPoint.zero
+    var now = 0.0
+    var style = OverlayStyle(rainbow: true, trail: true)
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        context.clear(dirtyRect)
+        context.saveGState()
+        context.translateBy(x: -origin.x, y: -origin.y)
+        scene.draw(now: now, style: style)
+        context.restoreGState()
     }
 }
 
 final class CaretOverlay {
-    private let panel: NSPanel
-    private let view = CaretView(frame: .zero)
-    private var animation: Timer?
-    private var target: CaretPosition?
-    private var trail = CGPoint.zero
-    private var lastTarget: CaretPosition?
-    private let started = Date()
-    var style = OverlayStyle(rainbow: true, trail: true) {
-        didSet { view.style = style; view.needsDisplay = true }
-    }
-    var isVisible: Bool { target != nil }
+    private let view = CaretView()
+    private let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                                backing: .buffered, defer: false)
+    private var timer: Timer?
+    var style = OverlayStyle(rainbow: true, trail: true)
+    var isVisible: Bool { timer != nil }
 
     init() {
-        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
-                        backing: .buffered, defer: false)
-        panel.backgroundColor = .clear
         panel.isOpaque = false
+        panel.backgroundColor = .clear
         panel.hasShadow = false
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = view
-        view.style = style
     }
 
-    func show(at position: CaretPosition) {
-        if let lastTarget, abs(position.x - lastTarget.x) > 250 || abs(position.y - lastTarget.y) > 120 {
-            trail = CGPoint(x: position.x, y: position.y + position.height / 2)
-        } else if lastTarget == nil {
-            trail = CGPoint(x: position.x, y: position.y + position.height / 2)
-        }
-        lastTarget = position
-        target = position
-        if animation == nil {
-            animation = Timer.scheduledTimer(withTimeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-                self?.tick()
-            }
-            panel.orderFrontRegardless()
-        }
+    func show(at p: CaretPosition, insertion: Bool) {
+        view.scene.move(p, insertion: insertion, now: CACurrentMediaTime())
+        guard timer == nil else { return }
         tick()
+        panel.orderFrontRegardless()
+        let clock = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(clock, forMode: .common)
+        timer = clock
     }
 
     func hide() {
-        target = nil
-        lastTarget = nil
-        animation?.invalidate()
-        animation = nil
+        guard timer != nil else { return }
+        timer?.invalidate()
+        timer = nil
         panel.orderOut(nil)
+        view.scene = CaretScene()
     }
 
     private func tick() {
-        guard let target else { return }
-        let center = CGPoint(x: target.x, y: target.y + target.height / 2)
-        if style.trail {
-            trail.x += (center.x - trail.x) * 0.3
-            trail.y += (center.y - trail.y) * 0.3
-        } else { trail = center }
-
-        let left = floor(min(target.x, trail.x) - 24)
-        let bottom = floor(min(target.y, trail.y) - 24)
-        let right = ceil(max(target.x + 6, trail.x) + 24)
-        let top = ceil(max(target.y + target.height, trail.y) + 24)
-        let frame = CGRect(x: left, y: bottom, width: right - left, height: top - bottom)
-        if panel.frame != frame { panel.setFrame(frame, display: false) }
-        view.caret = CGRect(x: target.x - left, y: target.y - bottom,
-                            width: 5, height: target.height)
-        view.trail = CGPoint(x: trail.x - left, y: trail.y - bottom)
-        view.phase = CGFloat(Date().timeIntervalSince(started) * 0.12)
+        view.now = CACurrentMediaTime()
+        view.scene.advance(view.now)
+        let box = view.scene.frame(style: style)
+        if box != panel.frame { panel.setFrame(box, display: false) }
+        view.origin = box.origin
+        view.style = style
         view.needsDisplay = true
     }
 }

@@ -14,6 +14,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var inFlight = false
     private var generation = 0
     private var lastSample = Date.distantPast
+    private var previous: CaretSample?
     private var paused = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -64,7 +65,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             self, selector: #selector(displayChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil
         )
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.045, repeats: true) { [weak self] _ in
             self?.poll()
         }
         requestPermissionIfNeeded()
@@ -80,12 +81,14 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     @objc private func frontmostAppChanged(_ notification: Notification) {
         generation += 1
+        previous = nil
         overlay.hide()
         requestSample()
     }
 
     @objc private func displayChanged(_ notification: Notification) {
         generation += 1
+        previous = nil
         overlay.hide()
         requestSample()
     }
@@ -94,7 +97,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         guard !paused else { return }
         if Date().timeIntervalSince(lastSample) > 0.9 { overlay.hide() }
         tickCount += 1
-        if overlay.isVisible || tickCount % 3 == 0 { requestSample() }
+        if overlay.isVisible || tickCount % 8 == 0 { requestSample() }
     }
 
     private func requestSample() {
@@ -120,9 +123,18 @@ final class AppController: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.lastSample = Date()
-                if let result, let converted = self.convertToAppKit(result) {
-                    self.overlay.show(at: converted)
+                if let result, let converted = self.convertToAppKit(result.position) {
+                    let old = self.previous
+                    let same = old.map { CFEqual($0.field, result.field) } ?? false
+                    if !same { self.overlay.hide() }
+                    var inserted = false
+                    if same, let old, let before = old.count, let after = result.count {
+                        inserted = after > before && result.offset > old.offset
+                    }
+                    self.previous = result
+                    self.overlay.show(at: converted, insertion: inserted)
                 } else {
+                    self.previous = nil
                     self.overlay.hide()
                 }
             }
@@ -154,6 +166,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     @objc private func togglePause(_ sender: NSMenuItem) {
         paused.toggle()
         generation += 1
+        previous = nil
         if paused { overlay.hide() } else { requestSample() }
         updateMenu()
     }

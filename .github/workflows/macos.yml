@@ -17,6 +17,15 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Check rendered motion frames
+        working-directory: macOS
+        run: |
+          mkdir -p "$RUNNER_TEMP/motion"
+          MOTION_FRAMES="$RUNNER_TEMP/motion" swift test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rendered-motion
+          path: ${{ runner.temp }}/motion
       - name: Build universal app
         run: bash macOS/build-app.sh
       - name: Upload macOS package
@@ -25,3 +34,23 @@ jobs:
           name: GlobalCaret-macOS-universal
           path: macOS/dist/GlobalCaret-v*-macOS-universal.zip
           if-no-files-found: error
+
+  preview:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release macOS v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GlobalCaret-macOS-universal
+      - name: Publish tested preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          package=(GlobalCaret-v*-macOS-universal.zip)
+          version=${package[0]#GlobalCaret-}
+          version=${version%-macOS-universal.zip}
+          gh release create "$version" "${package[0]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Global Caret $version · macOS 预览版" --generate-notes

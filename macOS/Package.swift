@@ -5,5 +5,6 @@ let package = Package(
     name: "GlobalCaretMac",
     platforms: [.macOS(.v13)],
     products: [.executable(name: "GlobalCaretMac", targets: ["GlobalCaretMac"])],
-    targets: [.executableTarget(name: "GlobalCaretMac")]
+    targets: [.executableTarget(name: "GlobalCaretMac"),
+              .testTarget(name: "MotionTests", dependencies: ["GlobalCaretMac"])]
 )
